@@ -19,22 +19,16 @@
 //!  ```no_run
 //! use object::elf;
 //! use object::read::elf::{FileHeader, Sym};
-//! use std::error::Error;
-//! use std::fs;
 //!
-//! /// Reads a file and displays the name of each symbol.
-//! fn main() -> Result<(), Box<dyn Error>> {
-//! #   #[cfg(feature = "std")] {
-//!     let data = fs::read("path/to/binary")?;
-//!     let elf = elf::FileHeader64::<object::Endianness>::parse(&*data)?;
+//! /// Parses a buffer and iterates over each symbol.
+//! fn inspect(data: &[u8]) -> object::Result<()> {
+//!     let elf = elf::FileHeader64::<object::Endianness>::parse(data)?;
 //!     let endian = elf.endian()?;
-//!     let sections = elf.sections(endian, &*data)?;
-//!     let symbols = sections.symbols(endian, &*data, elf::SHT_SYMTAB)?;
+//!     let sections = elf.sections(endian, data)?;
+//!     let symbols = sections.symbols(endian, data, elf::SHT_SYMTAB)?;
 //!     for symbol in symbols.iter() {
-//!         let name = symbol.name(endian, symbols.strings())?;
-//!         println!("{}", String::from_utf8_lossy(name));
+//!         let _ = symbol.name(endian, symbols.strings())?;
 //!     }
-//! #   }
 //!     Ok(())
 //! }
 //! ```

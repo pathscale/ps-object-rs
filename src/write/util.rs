@@ -1,6 +1,4 @@
 use alloc::vec::Vec;
-#[cfg(feature = "std")]
-use std::{io, mem};
 
 use crate::pod::{bytes_of, bytes_of_slice, Pod};
 
@@ -77,82 +75,6 @@ impl WritableBuffer for Vec<u8> {
     fn write_bytes(&mut self, val: &[u8]) {
         debug_assert!(self.len() + val.len() <= self.capacity());
         self.extend_from_slice(val)
-    }
-}
-
-/// A [`WritableBuffer`] that streams data to a [`Write`](std::io::Write) implementation.
-///
-/// [`Self::result`] must be called to determine if an I/O error occurred during writing.
-/// Alternatively, [`Self::flush`] will both check for errors and flush.
-///
-/// It is advisable to use a buffered writer like [`BufWriter`](std::io::BufWriter)
-/// instead of an unbuffered writer like [`File`](std::fs::File).
-#[cfg(feature = "std")]
-#[derive(Debug)]
-pub struct StreamingBuffer<W> {
-    writer: W,
-    len: usize,
-    result: Result<(), io::Error>,
-}
-
-#[cfg(feature = "std")]
-impl<W> StreamingBuffer<W> {
-    /// Create a new `StreamingBuffer` backed by the given writer.
-    pub fn new(writer: W) -> Self {
-        StreamingBuffer {
-            writer,
-            len: 0,
-            result: Ok(()),
-        }
-    }
-
-    /// Unwraps this [`StreamingBuffer`] giving back the original writer.
-    pub fn into_inner(self) -> W {
-        self.writer
-    }
-
-    /// Returns any error that occurred during writing.
-    pub fn result(&mut self) -> Result<(), io::Error> {
-        mem::replace(&mut self.result, Ok(()))
-    }
-}
-
-#[cfg(feature = "std")]
-impl<W: io::Write> StreamingBuffer<W> {
-    /// Flushes after first checking if any error previously occurred during writing.
-    pub fn flush(&mut self) -> Result<(), io::Error> {
-        self.result()?;
-        self.writer.flush()
-    }
-}
-
-#[cfg(feature = "std")]
-impl<W: io::Write> WritableBuffer for StreamingBuffer<W> {
-    #[inline]
-    fn len(&self) -> usize {
-        self.len
-    }
-
-    #[inline]
-    fn reserve(&mut self, _size: usize) -> Result<(), ()> {
-        Ok(())
-    }
-
-    #[inline]
-    fn resize(&mut self, new_len: usize) {
-        debug_assert!(self.len <= new_len);
-        while self.len < new_len {
-            let write_amt = (new_len - self.len - 1) % 1024 + 1;
-            self.write_bytes(&[0; 1024][..write_amt]);
-        }
-    }
-
-    #[inline]
-    fn write_bytes(&mut self, val: &[u8]) {
-        if self.result.is_ok() {
-            self.result = self.writer.write_all(val);
-        }
-        self.len += val.len();
     }
 }
 
@@ -244,28 +166,3 @@ pub(crate) fn write_align(buffer: &mut dyn WritableBuffer, size: usize) {
     buffer.resize(new_len);
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bytes_mut() {
-        let data = vec![0x01, 0x23, 0x45, 0x67];
-
-        let mut bytes = data.clone();
-        bytes.extend_from_slice(bytes_of(&u16::to_be(0x89ab)));
-        assert_eq!(bytes, [0x01, 0x23, 0x45, 0x67, 0x89, 0xab]);
-
-        let mut bytes = data.clone();
-        assert_eq!(bytes.write_at(0, &u16::to_be(0x89ab)), Ok(()));
-        assert_eq!(bytes, [0x89, 0xab, 0x45, 0x67]);
-
-        let mut bytes = data.clone();
-        assert_eq!(bytes.write_at(2, &u16::to_be(0x89ab)), Ok(()));
-        assert_eq!(bytes, [0x01, 0x23, 0x89, 0xab]);
-
-        assert_eq!(bytes.write_at(3, &u16::to_be(0x89ab)), Err(()));
-        assert_eq!(bytes.write_at(4, &u16::to_be(0x89ab)), Err(()));
-        assert_eq!([].write_at(0, &u32::to_be(0x89ab)), Err(()));
-    }
-}

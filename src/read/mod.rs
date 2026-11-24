@@ -25,16 +25,13 @@
 //! ## Example for unified read API
 //!  ```no_run
 //! use object::{Object, ObjectSection};
-//! use std::error::Error;
-//! use std::fs;
 //!
-//! /// Reads a file and displays the name of each section.
-//! fn main() -> Result<(), Box<dyn Error>> {
-//! #   #[cfg(all(feature = "read", feature = "std"))] {
-//!     let data = fs::read("path/to/binary")?;
-//!     let file = object::File::parse(&*data)?;
+//! /// Parses a buffer and iterates over each section.
+//! fn inspect(data: &[u8]) -> object::Result<()> {
+//! #   #[cfg(all(feature = "read_core", feature = "elf"))] {
+//!     let file = object::File::parse(data)?;
 //!     for section in file.sections() {
-//!         println!("{}", section.name()?);
+//!         let _ = section.name()?;
 //!     }
 //! #   }
 //!     Ok(())
@@ -42,12 +39,8 @@
 //! ```
 
 use alloc::borrow::Cow;
-use core::{fmt, result};
-
-#[cfg(not(feature = "std"))]
 use alloc::collections::btree_map::BTreeMap as Map;
-#[cfg(feature = "std")]
-use std::collections::hash_map::HashMap as Map;
+use core::{fmt, result};
 
 pub use crate::common::*;
 
@@ -124,9 +117,6 @@ impl fmt::Display for Error {
     }
 }
 
-#[cfg(feature = "std")]
-impl std::error::Error for Error {}
-#[cfg(all(not(feature = "std"), core_error))]
 impl core::error::Error for Error {}
 
 /// The result type used within the read module.
@@ -803,70 +793,6 @@ impl<'data> CompressedData<'data> {
     pub fn decompress(self) -> Result<Cow<'data, [u8]>> {
         match self.format {
             CompressionFormat::None => Ok(Cow::Borrowed(self.data)),
-            #[cfg(feature = "compression")]
-            CompressionFormat::Zlib | CompressionFormat::Zstandard => {
-                use alloc::vec::Vec;
-                use core::convert::TryInto;
-                use std::io::Read;
-                let size = self
-                    .uncompressed_size
-                    .try_into()
-                    .ok()
-                    .read_error("Uncompressed data size is too large.")?;
-                let mut decompressed = Vec::new();
-                decompressed
-                    .try_reserve_exact(size)
-                    .ok()
-                    .read_error("Uncompressed data allocation failed")?;
-
-                match self.format {
-                    CompressionFormat::Zlib => {
-                        let mut decompress = flate2::Decompress::new(true);
-                        decompress
-                            .decompress_vec(
-                                self.data,
-                                &mut decompressed,
-                                flate2::FlushDecompress::Finish,
-                            )
-                            .ok()
-                            .read_error("Invalid zlib compressed data")?;
-                    }
-                    CompressionFormat::Zstandard => {
-                        let mut input = self.data;
-                        while !input.is_empty() {
-                            let mut decoder = match ruzstd::decoding::StreamingDecoder::new(&mut input) {
-                                Ok(decoder) => decoder,
-                                Err(
-                                    ruzstd::decoding::errors::FrameDecoderError::ReadFrameHeaderError(
-                                        ruzstd::decoding::errors::ReadFrameHeaderError::SkipFrame {
-                                            length,
-                                            ..
-                                        },
-                                    ),
-                                ) => {
-                                    input = input
-                                        .get(length as usize..)
-                                        .read_error("Invalid zstd compressed data")?;
-                                    continue;
-                                }
-                                x => x.ok().read_error("Invalid zstd compressed data")?,
-                            };
-                            decoder
-                                .read_to_end(&mut decompressed)
-                                .ok()
-                                .read_error("Invalid zstd compressed data")?;
-                        }
-                    }
-                    _ => unreachable!(),
-                }
-                if size != decompressed.len() {
-                    return Err(Error(
-                        "Uncompressed data size does not match compression header",
-                    ));
-                }
-
-                Ok(Cow::Owned(decompressed))
-            }
             _ => Err(Error("Unsupported compressed data.")),
         }
     }

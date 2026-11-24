@@ -1,16 +1,10 @@
 use alloc::boxed::Box;
+use alloc::collections::btree_map::{BTreeMap as Map, Entry};
 use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::convert::TryInto;
 use core::mem;
 use core::ops::Range;
-#[cfg(feature = "std")]
-use std::io::{Read, Seek, SeekFrom};
-
-#[cfg(not(feature = "std"))]
-use alloc::collections::btree_map::{BTreeMap as Map, Entry};
-#[cfg(feature = "std")]
-use std::collections::hash_map::{Entry, HashMap as Map};
 
 use crate::read::ReadRef;
 
@@ -214,48 +208,17 @@ impl<'a, R: ReadCacheOps> ReadRef<'a> for ReadCacheRange<'a, R> {
 }
 
 /// Operations required to implement [`ReadCache`].
-///
-/// This is a subset of the `Read` and `Seek` traits.
-/// A blanket implementation is provided for all types that implement
-/// `Read + Seek`.
 #[allow(clippy::len_without_is_empty)]
 pub trait ReadCacheOps {
     /// Return the length of the stream.
-    ///
-    /// Equivalent to `std::io::Seek::seek(SeekFrom::End(0))`.
     fn len(&mut self) -> Result<u64, ()>;
 
     /// Seek to the given position in the stream.
-    ///
-    /// Equivalent to `std::io::Seek::seek` with `SeekFrom::Start(pos)`.
     fn seek(&mut self, pos: u64) -> Result<u64, ()>;
 
     /// Read up to `buf.len()` bytes into `buf`.
-    ///
-    /// Equivalent to `std::io::Read::read`.
     fn read(&mut self, buf: &mut [u8]) -> Result<usize, ()>;
 
     /// Read exactly `buf.len()` bytes into `buf`.
-    ///
-    /// Equivalent to `std::io::Read::read_exact`.
     fn read_exact(&mut self, buf: &mut [u8]) -> Result<(), ()>;
-}
-
-#[cfg(feature = "std")]
-impl<T: Read + Seek> ReadCacheOps for T {
-    fn len(&mut self) -> Result<u64, ()> {
-        self.seek(SeekFrom::End(0)).map_err(|_| ())
-    }
-
-    fn seek(&mut self, pos: u64) -> Result<u64, ()> {
-        self.seek(SeekFrom::Start(pos)).map_err(|_| ())
-    }
-
-    fn read(&mut self, buf: &mut [u8]) -> Result<usize, ()> {
-        Read::read(self, buf).map_err(|_| ())
-    }
-
-    fn read_exact(&mut self, buf: &mut [u8]) -> Result<(), ()> {
-        Read::read_exact(self, buf).map_err(|_| ())
-    }
 }

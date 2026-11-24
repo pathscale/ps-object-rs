@@ -21,26 +21,20 @@
 //!  ```no_run
 //! use object::macho;
 //! use object::read::macho::{MachHeader, Nlist};
-//! use std::error::Error;
-//! use std::fs;
 //!
-//! /// Reads a file and displays the name of each symbol.
-//! fn main() -> Result<(), Box<dyn Error>> {
-//! #   #[cfg(feature = "std")] {
-//!     let data = fs::read("path/to/binary")?;
-//!     let header = macho::MachHeader64::<object::Endianness>::parse(&*data, 0)?;
+//! /// Parses a buffer and iterates over each symbol.
+//! fn inspect(data: &[u8]) -> object::Result<()> {
+//!     let header = macho::MachHeader64::<object::Endianness>::parse(data, 0)?;
 //!     let endian = header.endian()?;
-//!     let mut commands = header.load_commands(endian, &*data, 0)?;
+//!     let mut commands = header.load_commands(endian, data, 0)?;
 //!     while let Some(command) = commands.next()? {
 //!         if let Some(symtab_command) = command.symtab()? {
-//!             let symbols = symtab_command.symbols::<macho::MachHeader64<_>, _>(endian, &*data)?;
+//!             let symbols = symtab_command.symbols::<macho::MachHeader64<_>, _>(endian, data)?;
 //!             for symbol in symbols.iter() {
-//!                 let name = symbol.name(endian, symbols.strings())?;
-//!                 println!("{}", String::from_utf8_lossy(name));
+//!                 let _ = symbol.name(endian, symbols.strings())?;
 //!             }
 //!         }
 //!     }
-//! #   }
 //!     Ok(())
 //! }
 //! ```

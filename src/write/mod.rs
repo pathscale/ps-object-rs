@@ -13,10 +13,7 @@ use alloc::borrow::Cow;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::{fmt, result, str};
-#[cfg(not(feature = "std"))]
 use hashbrown::HashMap;
-#[cfg(feature = "std")]
-use std::{boxed::Box, collections::HashMap, error, io};
 
 use crate::endian::{Endianness, U32, U64};
 
@@ -58,9 +55,6 @@ impl fmt::Display for Error {
     }
 }
 
-#[cfg(feature = "std")]
-impl error::Error for Error {}
-#[cfg(all(not(feature = "std"), core_error))]
 impl core::error::Error for Error {}
 
 /// The result type used within the write module.
@@ -805,20 +799,6 @@ impl<'a> Object<'a> {
         let mut buffer = Vec::new();
         self.emit(&mut buffer)?;
         Ok(buffer)
-    }
-
-    /// Write the object to a `Write` implementation.
-    ///
-    /// Also flushes the writer.
-    ///
-    /// It is advisable to use a buffered writer like [`BufWriter`](std::io::BufWriter)
-    /// instead of an unbuffered writer like [`File`](std::fs::File).
-    #[cfg(feature = "std")]
-    pub fn write_stream<W: io::Write>(&self, w: W) -> result::Result<(), Box<dyn error::Error>> {
-        let mut stream = StreamingBuffer::new(w);
-        self.emit(&mut stream)?;
-        stream.flush()?;
-        Ok(())
     }
 
     /// Write the object to a `WritableBuffer`.

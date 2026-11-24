@@ -55,11 +55,6 @@ compile_error!("'--all-features' is not supported; use '--features all' instead"
 #[macro_use]
 extern crate alloc;
 
-#[cfg(feature = "std")]
-#[allow(unused_imports)]
-#[macro_use]
-extern crate std;
-
 mod common;
 pub use common::*;
 

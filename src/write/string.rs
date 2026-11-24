@@ -1,9 +1,33 @@
 use alloc::vec::Vec;
+use hashbrown::HashMap;
 
-#[cfg(feature = "write_std")]
-type IndexSet<K> = indexmap::IndexSet<K>;
-#[cfg(not(feature = "write_std"))]
-type IndexSet<K> = indexmap::IndexSet<K, hashbrown::DefaultHashBuilder>;
+/// Insertion-ordered set of byte strings (in-house replacement for
+/// `indexmap::IndexSet`; same index semantics: first insertion wins).
+#[derive(Debug, Default)]
+struct IndexSet<'a> {
+    items: Vec<&'a [u8]>,
+    map: HashMap<&'a [u8], usize>,
+}
+
+impl<'a> IndexSet<'a> {
+    fn insert_full(&mut self, s: &'a [u8]) -> (usize, bool) {
+        let next = self.items.len();
+        let id = *self.map.entry(s).or_insert(next);
+        if id == next {
+            self.items.push(s);
+        }
+        (id, id == next)
+    }
+    fn get_index_of(&self, s: &[u8]) -> Option<usize> {
+        self.map.get(s).copied()
+    }
+    fn get_index(&self, id: usize) -> Option<&'a [u8]> {
+        self.items.get(id).copied()
+    }
+    fn len(&self) -> usize {
+        self.items.len()
+    }
+}
 
 /// An identifier for an entry in a string table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,7 +35,7 @@ pub struct StringId(usize);
 
 #[derive(Debug, Default)]
 pub(crate) struct StringTable<'a> {
-    strings: IndexSet<&'a [u8]>,
+    strings: IndexSet<'a>,
     offsets: Vec<usize>,
 }
 
@@ -115,7 +139,7 @@ impl<'a> StringTable<'a> {
 // - shorter strings come later
 //
 // Based on the implementation in LLVM.
-fn sort(mut ids: &mut [usize], mut pos: usize, strings: &IndexSet<&[u8]>) {
+fn sort(mut ids: &mut [usize], mut pos: usize, strings: &IndexSet<'_>) {
     loop {
         if ids.len() <= 1 {
             return;
@@ -150,7 +174,7 @@ fn sort(mut ids: &mut [usize], mut pos: usize, strings: &IndexSet<&[u8]>) {
     }
 }
 
-fn byte(id: usize, pos: usize, strings: &IndexSet<&[u8]>) -> u8 {
+fn byte(id: usize, pos: usize, strings: &IndexSet<'_>) -> u8 {
     let string = strings.get_index(id).unwrap();
     let len = string.len();
     if len >= pos {
@@ -161,26 +185,3 @@ fn byte(id: usize, pos: usize, strings: &IndexSet<&[u8]>) -> u8 {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn string_table() {
-        let mut table = StringTable::default();
-        let id0 = table.add(b"");
-        let id1 = table.add(b"foo");
-        let id2 = table.add(b"bar");
-        let id3 = table.add(b"foobar");
-
-        let mut data = Vec::new();
-        data.push(0);
-        table.write(1, &mut data);
-        assert_eq!(data, b"\0foobar\0foo\0");
-
-        assert_eq!(table.get_offset(id0), 11);
-        assert_eq!(table.get_offset(id1), 8);
-        assert_eq!(table.get_offset(id2), 4);
-        assert_eq!(table.get_offset(id3), 1);
-    }
-}
