@@ -1,3 +1,4 @@
+use core::convert::TryFrom;
 use core::mem;
 
 use crate::endian::*;
@@ -900,6 +901,13 @@ impl<'a> Object<'a> {
                     )));
                 }
             };
+            let n_sect = u8::try_from(n_sect).map_err(|_| {
+                Error(format!(
+                    "too many Mach-O sections ({}) for 8-bit n_sect on symbol `{}`",
+                    self.sections.len(),
+                    symbol.name().unwrap_or("")
+                ))
+            })?;
             match symbol.scope {
                 SymbolScope::Unknown | SymbolScope::Compilation => {}
                 SymbolScope::Linkage => {
@@ -933,7 +941,7 @@ impl<'a> Object<'a> {
                 Nlist {
                     n_strx: n_strx as u32,
                     n_type,
-                    n_sect: n_sect as u8,
+                    n_sect,
                     n_desc,
                     n_value,
                 },
